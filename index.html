@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Video</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 100%; height: 100%;
+    background: #030605; overflow: hidden;
+  }
+  body {
+    display: grid; place-items: center;
+  }
+  canvas {
+    display: block; width: 100vw; height: 100vh;
+    object-fit: contain; background: #030605;
+  }
+  video { display: none; }
+  #message {
+    position: fixed; inset: auto 12px 12px;
+    color: #9aafa3; font: 12px monospace; text-align: center;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<video id="video" src="video.mp4" autoplay muted loop playsinline></video>
+<canvas id="screen" width="960" height="540"></canvas>
+<div id="message">Put your video in this folder and name it video.mp4</div>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d", { alpha: false });
+
+const columns = 110;
+const characters = " .,:;irsXA253hMHGS#9B&@";
+const greenAmount = 0.22; // subtle green tint
+
+const sample = document.createElement("canvas");
+const sampleCtx = sample.getContext("2d", { willReadFrequently: true });
+
+function drawASCII() {
+  requestAnimationFrame(drawASCII);
+
+  if (video.readyState < 2 || !video.videoWidth) return;
+
+  const rows = Math.round(columns * 9 / 16);
+  sample.width = columns;
+  sample.height = rows;
+
+  const videoRatio = video.videoWidth / video.videoHeight;
+  const targetRatio = columns / rows;
+
+  let sx = 0, sy = 0, sw = video.videoWidth, sh = video.videoHeight;
+  if (videoRatio > targetRatio) {
+    sw = video.videoHeight * targetRatio;
+    sx = (video.videoWidth - sw) / 2;
+  } else {
+    sh = video.videoWidth / targetRatio;
+    sy = (video.videoHeight - sh) / 2;
+  }
+
+  sampleCtx.drawImage(video, sx, sy, sw, sh, 0, 0, columns, rows);
+  const pixels = sampleCtx.getImageData(0, 0, columns, rows).data;
+
+  ctx.fillStyle = "#030605";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const cellW = canvas.width / columns;
+  const cellH = canvas.height / rows;
+  ctx.font = `${Math.max(7, Math.floor(cellH * 0.82))}px monospace`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      const i = (y * columns + x) * 4;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const index = Math.min(
+        characters.length - 1,
+        Math.floor(brightness / 256 * characters.length)
+      );
+      const character = characters[index];
+      if (character === " ") continue;
+
+      // Mostly neutral grey/white, with only a gentle green tint.
+      const base = Math.round(75 + brightness * 0.62);
+      const red = Math.min(255, Math.round(base * (1 - greenAmount)));
+      const green = Math.min(255, Math.round(base * (1 - greenAmount) + 28 * greenAmount));
+      const blue = Math.min(255, Math.round(base * (1 - greenAmount)));
+
+      ctx.fillStyle = `rgb(${red},${green},${blue})`;
+      ctx.fillText(character, (x + 0.5) * cellW, (y + 0.5) * cellH);
+    }
+  }
+}
+
+video.addEventListener("error", () => {
+  document.getElementById("message").textContent =
+    'Video not found. Make sure your video file is named "video.mp4".';
+});
+
+video.addEventListener("loadeddata", () => {
+  document.getElementById("message").style.display = "none";
+  video.play().catch(() => {
+    document.getElementById("message").style.display = "block";
+    document.getElementById("message").textContent =
+      "Tap the page once if your browser blocks autoplay.";
+  });
+});
+
+drawASCII();
+</script>
+</body>
+</html>
